@@ -5,7 +5,7 @@ name = "YesWiki"
 description.en = "Wiki that is quick and easy to use"
 description.fr = "Wiki facile et rapide à prendre en main"
 
-version = "4.7.2~ynh5"
+version = "4.7.2~ynh6"
 
 maintainers = ["alexAubin","eric_G", "Florian Schmitt", "Nils Van Zuijlen", "Plumf", "12b"]
 
@@ -140,8 +140,8 @@ ram.runtime = "50M"
   autoupdate.asset = "yeswiki-extension-yunohost-v\\d+\\.\\d+\\.\\d+\\.zip"
 
   [resources.sources.importerplugin]
-  url = "https://github.com/YesWiki/yeswiki-extension-importer/releases/download/v4.1.4/yeswiki-extension-importer-v4.1.4.zip"
-  sha256 = "37c09f3d5f92e02792550a8ebaf27a5d56f4f8ccc67d402e3d67d7551bf4efa4"
+  url = "https://github.com/YesWiki/yeswiki-extension-importer/releases/download/v4.1.5/yeswiki-extension-importer-v4.1.5.zip"
+  sha256 = "e55ebc5116723f8cc917f0ccb72b3e264949e2f6d47ed93e67f841f3645a3f0f"
   autoupdate.upstream = "https://github.com/YesWiki/yeswiki-extension-importer"
   autoupdate.strategy = "latest_github_release"
   autoupdate.asset = "yeswiki-extension-importer-v\\d+\\.\\d+\\.\\d+\\.zip"
