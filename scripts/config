@@ -24,6 +24,9 @@ ynh_app_config_apply() {
   elif [ "${changed[with_sftp]}" == "true" ] && [ $with_sftp -eq 0 ]; then
     gpasswd -d "$app" sftp.app
   fi
+  if [ "${changed[with_sftp]}" == "true" ]; then
+    install_dir_owner
+  fi
 
   if [ "${changed[password]}" == "true" ] && [ "$password" != "" ]; then
     chpasswd <<< "${app}:${password}"

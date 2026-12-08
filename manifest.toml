@@ -5,7 +5,7 @@ name = "YesWiki"
 description.en = "Wiki that is quick and easy to use"
 description.fr = "Wiki facile et rapide à prendre en main"
 
-version = "5.0.0-alpha9~ynh1"
+version = "5.0.0-beta1~ynh1"
 
 maintainers = ["alexAubin","eric_G", "Florian Schmitt", "Nils Van Zuijlen", "Plumf", "12b"]
 
@@ -19,15 +19,15 @@ code = "https://github.com/YesWiki/yeswiki"
 [integration]
 yunohost = ">= 12.1.40"
 helpers_version = "2.1"
-architectures = ["amd64", "arm64"]
+architectures = "all"
 multi_instance = true
 
 ldap = false
 sso = false
 
-disk = "600M"
-ram.build = "300M"
-ram.runtime = "150M"
+disk = "300M"
+ram.build = "200M"
+ram.runtime = "100M"
 
 [install]
   [install.domain]
@@ -99,33 +99,28 @@ ram.runtime = "150M"
 
 [resources]
   [resources.sources.main]
-  amd64.url = "https://repository.yeswiki.net/ectoplasme/binary/5.0.0-alpha9/yeswiki-linux-x86_64"
-  amd64.sha256 = "9182c7035a2deb8048004a2a8b92086ca452274c4429181cbee8c5757e9e2316"
-  arm64.url = "https://repository.yeswiki.net/ectoplasme/binary/5.0.0-alpha9/yeswiki-linux-aarch64"
-  arm64.sha256 = "a404af82908d48fbb0a9840661bb01032957d144ef8233fa2aee8a2e7826f540"
-  extract = false
-  rename = "yeswiki"
+  url = "https://repository.yeswiki.net/ectoplasme/yeswiki-ectoplasme-5.0.0-beta1.zip"
+  sha256 = "e39d6ccffdbcf153eb73d8258eeb928d7f80e30f164d9e744f78214b080807ad"
 
   [resources.sources.ferme]
-  url = "https://repository.yeswiki.net/ectoplasme/extension-ferme-2026-11-24-1.zip"
-  sha256 = "f94ad9a001abccf246caae6d4b001618a2c64609ad90954d6cbf1a86449d1726"
+  url = "https://repository.yeswiki.net/ectoplasme/extension-ferme-2026-12-08-1.zip"
+  sha256 = "9e413f14822fb397f9a192231339d43e1e7ce4c4f7b7dd3ae5de89ee83497ac4"
 
   [resources.system_user]
   allow_email = true
 
   [resources.install_dir]
+  group = "www-data:r-x"
 
   [resources.data_dir]
+  group = "www-data:r-x"
 
   [resources.permissions]
   main.url = "/"
   main.auth_header = false
 
-  [resources.ports]
-  main.default = 8095
-
   [resources.apt]
-  packages = "postgresql"
+  packages = "postgresql, php8.4, php8.4-bcmath, php8.4-cli, php8.4-common, php8.4-curl, php8.4-fpm, php8.4-gd, php8.4-gmp, php8.4-igbinary, php8.4-imagick, php8.4-imap, php8.4-intl, php8.4-ldap, php8.4-mbstring, php8.4-mysql, php8.4-opcache, php8.4-pgsql, php8.4-readline, php8.4-sqlite3, php8.4-xml, php8.4-zip"
 
   [resources.database]
   type = "postgresql"

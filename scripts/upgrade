@@ -3,28 +3,38 @@
 source _common.sh
 source /usr/share/yunohost/helpers
 
+ynh_app_setting_set_default --key=php_upload_max_filesize --value=512M
+
 if is_doryphore && doryphore_is_farm; then
   ynh_die "This wiki is the master of a YesWiki 4.x farm, which this package cannot move to Ectoplasme: stay on the 4.x package."
 fi
 
 maintenance_on
 
-if is_doryphore; then
-  ynh_script_progression "Moving the YesWiki 4.x wiki aside..."
-  doryphore_move
-  doryphore_mysql_socket
+from_doryphore=0
+if is_binary_layout; then
+  ynh_script_progression "Leaving the YesWiki binary for PHP-FPM..."
+  binary_layout_move
+elif is_doryphore; then
   from_doryphore=1
-else
-  from_doryphore=0
-  ynh_systemctl --service="$app" --action="stop" --log_path="/var/log/$app/$app.log"
 fi
 
-ynh_script_progression "Upgrading the YesWiki binary..."
+ynh_script_progression "Upgrading source files..."
 
-layout_create
-ynh_setup_source --dest_dir="$install_dir/bin"
 files_link
-layout_permissions
+if [ $from_doryphore -eq 1 ]; then
+  ynh_setup_source --dest_dir="$install_dir"
+else
+  ynh_setup_source --dest_dir="$install_dir" --full_replace --keep="$(kept_on_upgrade)"
+fi
+files_link
+yeswicli_php
+set_permissions
+
+ynh_script_progression "Upgrading system configurations related to $app..."
+
+ynh_config_add_phpfpm
+ynh_config_add_nginx
 
 ynh_script_progression "Running the YesWiki migrations..."
 
@@ -44,19 +54,11 @@ if [ $from_doryphore -eq 1 ]; then
   YESWIKI_COPY_PASSWORD="$db_pwd" yeswicli db:copy \
     --driver=pgsql --host=127.0.0.1 --port=5432 \
     --database="$db_name" --user="$db_user" \
-    --write-config \
     || ynh_die "The copy to PostgreSQL failed or did not match the MariaDB row counts, see above"
 fi
 
 env_write
-caddyfile_write
-layout_permissions
-
-if [ -n "$(farm_wikis)" ]; then
-  ynh_script_progression "Migrating the farm wikis..."
-  farm_wikis_migrate
-  layout_permissions
-fi
+set_permissions
 
 if [ $from_doryphore -eq 1 ]; then
   ynh_script_progression "Removing what YesWiki 4.x needed..."
@@ -64,19 +66,17 @@ if [ $from_doryphore -eq 1 ]; then
   doryphore_cleanup
 fi
 
-ynh_script_progression "Upgrading system configurations related to $app..."
+if [ -n "$(farm_wikis)" ]; then
+  ynh_script_progression "Migrating the farm wikis..."
+  farm_wikis_migrate
+  set_permissions
+fi
 
-mkdir --parents "/var/log/$app"
-chown $app:$app "/var/log/$app"
-ynh_config_add_systemd
-ynh_config_add_logrotate
-yunohost service add "$app" --description="YesWiki $app" --log="/var/log/$app/$app.log"
+ynh_config_add --template="cron" --destination="/etc/cron.d/$app"
+chown root:root "/etc/cron.d/$app"
+chmod 644 "/etc/cron.d/$app"
 
-ynh_config_add_nginx
-
-ynh_script_progression "Starting $app's systemd service..."
-
-ynh_systemctl --service="$app" --action="start" --log_path="/var/log/$app/$app.log"
+ynh_systemctl --service="php$php_version-fpm" --action=reload
 
 maintenance_off
 

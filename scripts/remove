@@ -5,20 +5,12 @@ source /usr/share/yunohost/helpers
 
 ynh_script_progression "Removing system configurations related to $app..."
 
-if ynh_hide_warnings yunohost service status "$app" >/dev/null; then
-  yunohost service remove "$app"
-fi
-
-ynh_config_remove_systemd
-
-ynh_config_remove_logrotate
+ynh_safe_rm "/etc/cron.d/$app"
 
 ynh_config_remove_nginx
 
 maintenance_off
 
-ynh_safe_rm "/var/log/$app"
-
-ynh_safe_rm "$(doryphore_dir)"
+ynh_config_remove_phpfpm
 
 ynh_script_progression "Removal of $app completed"

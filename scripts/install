@@ -13,6 +13,7 @@ ynh_script_progression "Validating installation parameters..."
 [ ${#wiki_admin_password} -ge 6 ] || ynh_die "The wiki admin password must be at least 6 characters long"
 
 ynh_app_setting_set --key=password --value="$password"
+ynh_app_setting_set --key=php_upload_max_filesize --value=512M
 
 ynh_script_progression "Configuring system user..."
 
@@ -28,12 +29,17 @@ if [ $with_sftp -eq 1 ]; then
   chpasswd <<< "${app}:${password}"
 fi
 
-ynh_script_progression "Setting up the YesWiki binary..."
+ynh_script_progression "Setting up source files..."
 
-layout_create
-ynh_setup_source --dest_dir="$install_dir/bin"
+ynh_setup_source --dest_dir="$install_dir"
 files_link
-layout_permissions
+yeswicli_php
+set_permissions
+
+ynh_script_progression "Adding system configurations related to $app..."
+
+ynh_config_add_phpfpm
+ynh_config_add_nginx
 
 ynh_script_progression "Installing the wiki..."
 
@@ -46,7 +52,7 @@ if [ $allow_robots -eq 1 ]; then
   robots=(--allow-robots)
 fi
 
-yeswiki_exec setup "$install_dir/wiki" \
+yeswicli core:install \
   --driver=pgsql --db-host=127.0.0.1 --db-port=5432 \
   --db-database="$db_name" --db-user="$db_user" --db-password="$db_pwd" \
   --table-prefix=yeswiki_ \
@@ -63,21 +69,10 @@ ynh_script_progression "Setting up the farm..."
 ferme_setup
 yeswicli extension:enable ferme
 yeswiki_migrate
-caddyfile_write
-layout_permissions
+set_permissions
 
-ynh_script_progression "Adding system configurations related to $app..."
-
-mkdir --parents "/var/log/$app"
-chown $app:$app "/var/log/$app"
-ynh_config_add_systemd
-ynh_config_add_logrotate
-yunohost service add "$app" --description="YesWiki $app" --log="/var/log/$app/$app.log"
-
-ynh_config_add_nginx
-
-ynh_script_progression "Starting $app's systemd service..."
-
-ynh_systemctl --service="$app" --action="start" --log_path="/var/log/$app/$app.log"
+ynh_config_add --template="cron" --destination="/etc/cron.d/$app"
+chown root:root "/etc/cron.d/$app"
+chmod 644 "/etc/cron.d/$app"
 
 ynh_script_progression "Installation of $app completed"

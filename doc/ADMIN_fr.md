@@ -1,29 +1,19 @@
-#### Ectoplasme, servi par un seul binaire
+#### YesWiki Ectoplasme
 
-Cette branche installe YesWiki Ectoplasme (5.x) à partir du binaire publié sur repository.yeswiki.net. Le binaire contient PHP, le serveur web Caddy et YesWiki. Il tourne comme service systemd `__APP__`, écoute sur `127.0.0.1:__PORT__`, et nginx lui transmet l'adresse du wiki. Il n'y a ni PHP-FPM ni Composer.
+Cette branche installe YesWiki Ectoplasme (5.x) à partir du zip de son dernier tag sur repository.yeswiki.net, servi par nginx et PHP-FPM, avec une base PostgreSQL.
 
-- `__INSTALL_DIR__/bin/yeswiki` est le binaire. Il appartient à root, le wiki ne peut donc pas le remplacer : mettez à jour l'app YunoHost pour changer de version.
-- `__INSTALL_DIR__/program` contient le code de YesWiki que le binaire y écrit. Vous pouvez le supprimer, le binaire le réécrit.
-- `__INSTALL_DIR__/wiki` est le wiki lui-même : `yeswiki.config.php`, `custom/`, `private/`. Son dossier `files` est un lien symbolique vers `__DATA_DIR__/files`. Les utilisateurs SFTP sont enfermés dans `__INSTALL_DIR__` et ne peuvent pas le suivre.
-- La base de données est PostgreSQL.
-- Le journal du service est `/var/log/__APP__/__APP__.log`.
-
-YunoHost écrit la base de données, l'adresse, l'envoi des mails et les tâches de fond dans `__INSTALL_DIR__/wiki/private/.env`. Ces valeurs l'emportent sur `yeswiki.config.php` et sur la page de configuration du wiki, et YunoHost les réécrit à chaque mise à jour ou changement d'adresse. Les lignes que vous ajoutez dans ce fichier sont conservées.
-
-Pour lancer une commande du wiki, en root :
-
-```bash
-cd __INSTALL_DIR__/wiki
-sudo -u __APP__ env YESWIKI_PROGRAM_ROOT=__INSTALL_DIR__/program __INSTALL_DIR__/bin/yeswiki --instance __INSTALL_DIR__/wiki list
-```
+- `__INSTALL_DIR__` contient le code et le wiki principal. Son dossier `files` est un lien symbolique vers `__DATA_DIR__/files`.
+- YunoHost écrit la base de données, l'adresse, le binaire PHP des tâches de fond et l'envoi des mails dans `__INSTALL_DIR__/private/.env`. Ces valeurs l'emportent sur la page de réglages du wiki, et YunoHost les réécrit à chaque mise à jour ou changement d'adresse. Les lignes que vous ajoutez dans ce fichier sont conservées.
+- Une tâche cron (`/etc/cron.d/__APP__`) vide chaque minute la file des tâches de fond du wiki principal. Les wikis de la ferme passent les leurs à la fin des affichages de pages.
+- Pour lancer une commande du wiki en tant qu'utilisateur de l'app : `cd __INSTALL_DIR__ && sudo -u __APP__ php__PHP_VERSION__ src/commands/console list`.
 
 #### Ferme
 
-L'extension `ferme` est installée et activée dans le wiki principal : la page AjouterWiki crée un wiki, AdminWikis les liste. Chaque nouveau wiki est un dossier de `__INSTALL_DIR__/wiki`, servi à `https://__DOMAIN____PATH__/<dossier>/`, avec ses tables dans la même base PostgreSQL sous un préfixe à lui. Le binaire les sert tous. Le wiki principal tourne en worker PHP, les wikis de la ferme une requête PHP à la fois.
+L'extension `ferme` est installée et activée dans le wiki principal : la page AjouterWiki crée un wiki, AdminWikis les liste. Chaque nouveau wiki est un dossier de `__INSTALL_DIR__`, servi à `https://__DOMAIN____PATH__/<dossier>/`, avec ses tables dans la même base PostgreSQL sous un préfixe à lui. Son `index.php` charge le code de `__INSTALL_DIR__`.
 
-Le paquet garde son propre Caddyfile dans `__INSTALL_DIR__/wiki/Caddyfile` et le réécrit à chaque mise à jour, parce que celui du binaire refuse les wikis dans des sous-dossiers. Il indique aussi à PHP dans quel dossier se trouve chaque wiki de la ferme : l'`index.php` qu'écrit `core:create-instance` en 5.0.0-alpha9 ne le dit pas, et sans cela un wiki de la ferme charge les extensions du wiki principal.
+La ferme crée ses wikis dans `__INSTALL_DIR__`, c'est pourquoi ce dossier appartient à l'utilisateur de l'app. Avec le SFTP activé, il doit appartenir à root pour que le SFTP y enferme les utilisateurs, et la ferme ne peut plus créer de wikis.
 
-À chaque mise à jour, le paquet fait pointer chaque wiki de la ferme vers le nouveau programme et lance ses migrations. Un wiki de la ferme dont les migrations échouent donne un avertissement sans arrêter la mise à jour. L'envoi des mails n'est réglé que pour le wiki principal.
+À chaque mise à jour, le paquet garde les wikis de la ferme, les fait pointer vers le nouveau code et lance leurs migrations. Un wiki de la ferme dont les migrations échouent donne un avertissement sans arrêter la mise à jour. L'envoi des mails n'est réglé que pour le wiki principal.
 
 #### Comptes
 
@@ -31,19 +21,14 @@ Le wiki a ses propres comptes. Le SSO et le LDAP de YunoHost ne connectent perso
 
 #### Mise à jour depuis YesWiki 4.x
 
-La mise à jour passe un wiki 4.x à Ectoplasme et de MariaDB à PostgreSQL :
-
-1. elle déplace `custom/`, `tools/`, `themes/`, `private/` et `wakka.config.php` dans `__INSTALL_DIR__/wiki`, où Ectoplasme met l'ancien code personnalisé de côté dans `private/doryphore` (voir son README) ;
-2. elle lance les migrations d'Ectoplasme sur la base MariaDB ;
-3. elle copie toutes les tables dans PostgreSQL avec `db:copy`, qui s'arrête si un nombre de lignes diffère ;
-4. elle supprime ensuite la base MariaDB, PHP-FPM, le fichier sudoers et les hooks des extensions yunohost et importer.
+La mise à jour décompresse Ectoplasme par-dessus le wiki 4.x, lance ses migrations sur MariaDB (Ectoplasme met l'ancien code personnalisé de côté dans `private/doryphore`, voir son README), copie toutes les tables dans PostgreSQL avec `db:copy`, qui s'arrête si un nombre de lignes diffère, puis supprime la base MariaDB, le fichier sudoers et les hooks des extensions yunohost et importer.
 
 Faites d'abord une sauvegarde complète. La sauvegarde de sécurité de YunoHost ne contient pas `__DATA_DIR__`, et les migrations d'Ectoplasme convertissent certaines images de `files/` : une mise à jour ratée ne les remet pas en place.
 
-Ce qui ne suit pas :
+Ce qui ne suit pas : le SSO YunoHost (les comptes créés par lui n'ont pas de mot de passe connu du wiki, leurs titulaires le réinitialisent avec « Mot de passe oublié »), l'importateur d'applications YunoHost, le modèle CLIC, et les fermes 4.x, que la mise à jour refuse.
 
-- le SSO YunoHost : les comptes créés par lui n'ont pas de mot de passe connu du wiki, leurs titulaires le réinitialisent avec « Mot de passe oublié » ;
-- l'importateur d'applications YunoHost et le modèle CLIC ;
-- les fermes 4.x : la mise à jour refuse un wiki qui a des wikis de ferme. Un wiki 4.x sans wikis de ferme reçoit l'extension `ferme` d'Ectoplasme.
+#### Mise à jour depuis la version binaire de cette branche
+
+Les premières versions de cette branche faisaient tourner le binaire YesWiki. La mise à jour arrête son service, remonte le wiki principal et les wikis de la ferme de `__INSTALL_DIR__/wiki` vers `__INSTALL_DIR__`, et les sert avec PHP-FPM.
 
 Pendant la mise à jour, nginx répond par une page « Mise à jour en cours » (code 503) tant que `/var/www/.__APP__-maintenance.html` existe. Si une mise à jour interrompue l'a laissé en place, le supprimer remet le wiki en ligne.

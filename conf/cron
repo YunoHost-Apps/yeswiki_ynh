@@ -1,0 +1,1 @@
+* * * * * __APP__ cd __INSTALL_DIR__ && YESWIKI_INSTANCE_DIR=__INSTALL_DIR__ /usr/bin/php__PHP_VERSION__ __INSTALL_DIR__/src/commands/console messenger:consume --drain > /dev/null 2>&1

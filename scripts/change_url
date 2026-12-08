@@ -10,9 +10,6 @@ ynh_config_change_url_nginx
 ynh_script_progression "Updating the wiki's address..."
 
 env_write
-caddyfile_write
 farm_wikis_change_url
-
-ynh_systemctl --service="$app" --action="restart" --log_path="/var/log/$app/$app.log"
 
 ynh_script_progression "Change of URL completed for $app"
