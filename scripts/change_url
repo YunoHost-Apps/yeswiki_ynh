@@ -3,27 +3,16 @@
 source _common.sh
 source /usr/share/yunohost/helpers
 
-#=================================================
-# MODIFY URL IN NGINX CONF
-#=================================================
 ynh_script_progression "Updating NGINX web server configuration..."
 
 ynh_config_change_url_nginx
 
-#=================================================
-# UPDATE A CONFIG FILE
-#=================================================
-ynh_script_progression "Updating configuration..."
+ynh_script_progression "Updating the wiki's address..."
 
-ynh_replace --match="https://$old_domain${old_path%/}" --replace="https://$new_domain${new_path%/}" --file="$install_dir/wakka.config.php"
+env_write
+caddyfile_write
+farm_wikis_change_url
 
-if [ "$old_domain" != "$new_domain" ]; then
-  mail_config_run change_url "$app" "$old_domain" "$new_domain"
-  sso_domain_config "$new_domain"
-fi
-
-#=================================================
-# END OF SCRIPT
-#=================================================
+ynh_systemctl --service="$app" --action="restart" --log_path="/var/log/$app/$app.log"
 
 ynh_script_progression "Change of URL completed for $app"

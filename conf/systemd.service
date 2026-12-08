@@ -1,0 +1,35 @@
+[Unit]
+Description=YesWiki __APP__
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=__APP__
+Group=__APP__
+WorkingDirectory=__INSTALL_DIR__/wiki
+Environment=YESWIKI_PROGRAM_ROOT=__INSTALL_DIR__/program
+Environment=XDG_DATA_HOME=__INSTALL_DIR__/caddy
+Environment=XDG_CONFIG_HOME=__INSTALL_DIR__/caddy
+ExecStart=__INSTALL_DIR__/bin/yeswiki serve __INSTALL_DIR__/wiki --listen 127.0.0.1:__PORT__
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+StandardOutput=append:/var/log/__APP__/__APP__.log
+StandardError=inherit
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+ReadWritePaths=__INSTALL_DIR__/wiki __INSTALL_DIR__/program __INSTALL_DIR__/caddy __DATA_DIR__ /var/log/__APP__
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

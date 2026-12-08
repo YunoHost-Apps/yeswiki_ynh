@@ -6,177 +6,78 @@ source /usr/share/yunohost/helpers
 shopt -s expand_aliases
 prefix="ynh_"
 alias noooOoOOOOoOoooOoOoooUser="${prefix}system_user_create"
-alias noooOoOOOOoOoooOoOoooPerm="chown"
 
 ynh_script_progression "Validating installation parameters..."
 
-[ $with_sftp -eq 0 ] || [ "$password" != "" ] || ynh_die --message="You need to set a password to enable SFTP"
-[ "${authprovider}" != "YesWiki" ] || [ ${#wiki_admin_password} -ge 6 ] || ynh_die --message="The wiki admin password must be at least 6 characters long"
+[ $with_sftp -eq 0 ] || [ "$password" != "" ] || ynh_die "You need to set a password to enable SFTP"
+[ ${#wiki_admin_password} -ge 6 ] || ynh_die "The wiki admin password must be at least 6 characters long"
 
-ynh_script_progression "Storing installation settings..."
-
-ynh_app_setting_set --app=$app --key=password --value=$password
-
-ynh_app_setting_set --key=php_upload_max_filesize --value=500M
-
-ynh_script_progression "Setting up source files..."
-
-ynh_setup_source --dest_dir="$install_dir"
-
-data_dir_link
-
-ynh_script_progression "Adding system configurations related to $app..."
-
-ynh_config_add_phpfpm
-
-ynh_config_add_nginx
+ynh_app_setting_set --key=password --value="$password"
 
 ynh_script_progression "Configuring system user..."
 
-if [ $with_sftp -eq 1 ]
-then
-    groups="sftp.app"
+if [ $with_sftp -eq 1 ]; then
+  groups="sftp.app"
 else
-    groups=""
+  groups=""
 fi
 
 noooOoOOOOoOoooOoOoooUser --username=$app --home_dir="$install_dir" --groups="$groups"
 
-if [ $with_sftp -eq 1 ]
-then
-    chpasswd <<< "${app}:${password}"
+if [ $with_sftp -eq 1 ]; then
+  chpasswd <<< "${app}:${password}"
 fi
 
-if [ "$admin_email" = "" ]
-then
+ynh_script_progression "Setting up the YesWiki binary..."
+
+layout_create
+ynh_setup_source --dest_dir="$install_dir/bin"
+files_link
+layout_permissions
+
+ynh_script_progression "Installing the wiki..."
+
+if [ "$admin_email" = "" ]; then
   admin_email=$(ynh_user_get_info --username="$admin" --key=mail)
 fi
 
-ynh_script_progression "Finalizing installation..."
-
-wiki_name_escaped=$(echo "$wiki_name" | sed 's/ /%20/g')
-
-curl_admin_name="$admin"
-curl_admin_email=$(echo "$admin_email" | sed 's/@/%40/g')
-if [ "${authprovider}" = "YesWiki" ]; then
-    curl_admin_password=$(python3 -c "import urllib.parse; print(urllib.parse.quote(input(), safe=''))" <<< "$wiki_admin_password")
-else
-    curl_admin_password=$(ynh_string_random --length=20)
-fi
-curl_admin_password_conf="$curl_admin_password"
-
-if [ "${wikimodel}" = "CLIC" ]; then
-  mv $install_dir/setup/sql/default-content.sql $install_dir/setup/sql/default-content.sql.original
-  cp ../conf/CLIC/default-content.sql $install_dir/setup/sql/default-content.sql
+robots=()
+if [ $allow_robots -eq 1 ]; then
+  robots=(--allow-robots)
 fi
 
-ynh_local_curl "/?PagePrincipale&installAction=install" "config[default_language]=$language" "config[wakka_name]=$wiki_name_escaped" \
-  "config[root_page]=PagePrincipale" "config[mysql_host]=localhost" \
-  "config[mysql_database]=$app" "config[mysql_user]=$db_user" "config[mysql_password]=$db_pwd" "config[table_prefix]=yeswiki_" \
-  "admin_name=$curl_admin_name" "admin_password=$curl_admin_password" "admin_password_conf=$curl_admin_password_conf" \
-  "admin_email=$curl_admin_email" "config[allow_robots]=$allow_robots" "config[allow_raw_html]=1" "submit=Continue"
+yeswiki_exec setup "$install_dir/wiki" \
+  --driver=pgsql --db-host=127.0.0.1 --db-port=5432 \
+  --db-database="$db_name" --db-user="$db_user" --db-password="$db_pwd" \
+  --table-prefix=yeswiki_ \
+  --base-url="https://$domain${path%/}/?" \
+  --wiki-name="$wiki_name" --language="$language" \
+  --admin-name="$admin" --admin-email="$admin_email" --admin-password="$wiki_admin_password" \
+  --allow-raw-html "${robots[@]}" \
+  --no-interaction
 
-if [ ! -f "$install_dir/wakka.config.php" ]; then
-  nginx -t || true
-  ynh_die "The YesWiki web installer did not create wakka.config.php. If nginx -t reports an error above, nginx kept its previous configuration and never served this app: fix that error and retry."
-fi
+env_write
 
-if [ "${wikimodel}" = "CLIC" ]; then
-  mv -f $install_dir/setup/sql/default-content.sql.original $install_dir/setup/sql/default-content.sql
-fi
+ynh_script_progression "Setting up the farm..."
 
-# The web installer can return HTTP 200 even when database initialization fails.
-[ -s "$install_dir/wakka.config.php" ] || ynh_die --message="YesWiki initialization failed: wakka.config.php was not created. See the web installer output above."
+ferme_setup
+yeswicli extension:enable ferme
+yeswiki_migrate
+caddyfile_write
+layout_permissions
 
-chown -R $app:www-data "$install_dir"
-noooOoOOOOoOoooOoOoooPerm root:root "$install_dir"
-setfacl -m g:$app:r-x "$install_dir"
-setfacl -m g:www-data:r-x "$install_dir"
-chmod 750 "$install_dir"
+ynh_script_progression "Adding system configurations related to $app..."
 
-ynh_script_progression "Configure importer plugin"
+mkdir --parents "/var/log/$app"
+chown $app:$app "/var/log/$app"
+ynh_config_add_systemd
+ynh_config_add_logrotate
+yunohost service add "$app" --description="YesWiki $app" --log="/var/log/$app/$app.log"
 
-mkdir -p "$install_dir/tools/importer"
-ynh_setup_source --dest_dir="$install_dir/tools/importer" --source_id="importerplugin"
+ynh_config_add_nginx
 
-chown -R ${app}:www-data $install_dir/tools/importer
-chmod -R u=rwX,g=rX,o-rwx $install_dir/tools/importer
+ynh_script_progression "Starting $app's systemd service..."
 
-ynh_script_progression "Configure YunoHost plugin"
-
-cache_yunohost_version
-
-mkdir -p "$install_dir/tools/yunohost"
-ynh_setup_source --dest_dir="$install_dir/tools/yunohost" --source_id="yunohostplugin"
-
-chown -R ${app}:www-data $install_dir/tools/yunohost
-chmod -R u=rwX,g=rX,o-rwx $install_dir/tools/yunohost
-
-if [ $with_app_importer -eq 1 ]; then
-  app_importer_config_add
-fi
-ynh_replace --match=");" --replace="  'yunohost_sso_domain' => '${domain}',\n);" --file="$install_dir/wakka.config.php"
-
-chmod +x $install_dir/tools/yunohost/private/scripts/*.sh
-
-ynh_config_add --template="sudoers" --destination="/etc/sudoers.d/$app"
-chown root:root /etc/sudoers.d/$app
-
-if [ $with_app_importer -eq 1 ]; then
-  app_importer_hooks_add
-fi
-
-mkdir -p /etc/yunohost/hooks.d/post_user_create
-chmod 700 /etc/yunohost/hooks.d/post_user_create
-ynh_config_add --template="sync_user_importer.sh" --destination="/etc/yunohost/hooks.d/post_user_create/${app}_sync_user_importer.sh"
-chown root:root /etc/yunohost/hooks.d/post_user_create/${app}_sync_user_importer.sh
-chmod 700 /etc/yunohost/hooks.d/post_user_create/${app}_sync_user_importer.sh
-
-mkdir -p /etc/yunohost/hooks.d/post_user_delete
-chmod 700 /etc/yunohost/hooks.d/post_user_delete
-ynh_config_add --template="sync_user_importer.sh" --destination="/etc/yunohost/hooks.d/post_user_delete/${app}_sync_user_importer.sh"
-chown root:root /etc/yunohost/hooks.d/post_user_delete/${app}_sync_user_importer.sh
-chmod 700 /etc/yunohost/hooks.d/post_user_delete/${app}_sync_user_importer.sh
-
-ynh_replace --match="php " --replace="php${php_version} " --file="$install_dir/yeswicli"
-
-if [ $with_app_importer -eq 1 ]; then
-  ynh_script_progression "Import YunoHost apps in bazar"
-  app_importer_sync
-fi
-
-if [ "${authprovider}" = "YunoHost SSO" ]; then
-  ynh_script_progression "Enable YunoHost SSO"
-
-  ynh_replace --match=");" --replace="  'enable_yunohost_sso' => true,\n);" --file="$install_dir/wakka.config.php"
-fi
-
-if [ "${wikimodel}" = "CLIC" ]; then
-  ynh_script_progression "Configure ferme plugin"
-
-  mkdir -p "$install_dir/tools/ferme"
-  ynh_setup_source --dest_dir="$install_dir/tools/ferme" --source_id="ferme"
-
-  chown -R ${app}:www-data $install_dir/tools/ferme
-  chmod -R u=rwX,g=rX,o-rwx $install_dir/tools/ferme
-
-  cp -R ../source/CLIC/custom/* $install_dir/custom/
-  cp -R ../source/CLIC/files/* $install_dir/files/
-
-  ynh_replace --match=");" --replace="  'favorite_preset' => 'custom/clic.css',\n);" --file="$install_dir/wakka.config.php"
-  ynh_replace --match=");" --replace="  'favicon' => 'files/faviconclic.png',\n);" --file="$install_dir/wakka.config.php"
-fi
-
-ynh_script_progression "Configure mail sending through YunoHost"
-mail_config_run add "$app" "$domain"
-
-ynh_script_progression "Configuring the SSO headers..."
-sso_headers_config
-
-chown -R $app:www-data "$install_dir" "$data_dir"
-
-pushd $install_dir
-  ynh_exec_as_app ./yeswicli migrate
-popd
+ynh_systemctl --service="$app" --action="start" --log_path="/var/log/$app/$app.log"
 
 ynh_script_progression "Installation of $app completed"

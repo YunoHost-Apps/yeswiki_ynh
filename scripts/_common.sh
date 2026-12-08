@@ -1,131 +1,112 @@
 #!/bin/bash
-
-cache_yunohost_version() {
-  (cd "$install_dir" && ynh_exec_as_app \
-      dpkg-query --show --showformat='${Version}' yunohost > files/yunohost_version)
-}
-
-ynh_system_user_add_group() {
-    local legacy_args=uhs
-    local -A args_array=([u]=username= [g]=groups=)
-    local username
-    local groups
-
-    ynh_handle_getopts_args "$@"
-    groups="${groups:-}"
-
-	local group
-	for group in $groups; do
-		usermod -a -G "$group" "$username"
-	done
-}
-
-ynh_system_user_del_group() {
-    local legacy_args=uhs
-    local -A args_array=([u]=username= [g]=groups=)
-    local username
-    local groups
-
-    ynh_handle_getopts_args "$@"
-    groups="${groups:-}"
-
-	local group
-	for group in $groups; do
-		gpasswd -d "$username" "$group"
-	done
-}
+# Shared functions of the YesWiki Ectoplasme package: one binary serves the wiki in $install_dir/wiki behind nginx.
 
 shopt -s expand_aliases
 alias noooOoOOOOoOoooOoOoooPerm="chown"
 
-app_importer_config_add() {
-  local config_file="$install_dir/wakka.config.php"
-
-  if grep -q "'yunohost-apps'" "$config_file"; then
-    return 0
-  fi
-
-  ynh_replace --match="^\([])]\);$" --replace="  'dataSources' => [\n'yunohost-apps' => [\n'formId' => '5',\n'lang' => 'fr',\n'importer' => 'YunohostCLIApp',\n],\n],\n\1;" --file="$config_file"
-  chown $app:www-data "$config_file"
-}
-
-app_importer_config_remove() {
-  local config_file="$install_dir/wakka.config.php"
-
-  [ -f "$config_file" ] || return 0
-
-  perl -0pi -e "s/^ *'dataSources' => \[\n *'yunohost-apps' => \[\n(?:(?! *\],).*\n)* *\],\n *\],\n//m" "$config_file"
-  chown $app:www-data "$config_file"
-}
-
-app_importer_hooks_add() {
-  local hook
-  for hook in post_app_install post_app_remove; do
-    mkdir -p "/etc/yunohost/hooks.d/$hook"
-    chmod 700 "/etc/yunohost/hooks.d/$hook"
-    ynh_config_add --template="sync_app_importer.sh" --destination="/etc/yunohost/hooks.d/$hook/${app}_sync_app_importer.sh"
-    noooOoOOOOoOoooOoOoooPerm root:root "/etc/yunohost/hooks.d/$hook/${app}_sync_app_importer.sh"
-    chmod 700 "/etc/yunohost/hooks.d/$hook/${app}_sync_app_importer.sh"
-  done
-}
-
-app_importer_hooks_remove() {
-  local hook
-  for hook in post_app_install post_app_remove; do
-    ynh_safe_rm "/etc/yunohost/hooks.d/$hook/${app}_sync_app_importer.sh"
-  done
-}
-
-app_importer_sync() {
-  pushd "$install_dir"
-    ynh_exec_as_app ./yeswicli importer:sync -s yunohost-apps
-  popd
-}
-
-mail_config_run() {
-  local script
-  script="$(realpath ../conf/mail_config.php)"
-  pushd "$install_dir"
-    YNH_MAIL_PWD="$mail_pwd" "php$php_version" "$script" "$@"
-    chown $app:www-data wakka.config.php
-    find . -mindepth 2 -maxdepth 2 -name wakka.config.php -exec chown $app:www-data {} +
-  popd
-}
-
-farm_has_wikis() {
-  [ -d "$install_dir/tools/ferme" ] && compgen -G "$install_dir/*/wakka.config.php" >/dev/null
-}
-
-farm_upgrade_master_extensions() {
-  local extension
-  pushd "$install_dir"
-    for extension in $noncore_extensions; do
-      case "$extension" in
-        tools/yunohost|tools/importer) continue ;;
-      esac
-      [ -d "$extension" ] || continue
-      ynh_exec_as_app ./yeswicli upgrade "${extension#tools/}" \
-        || ynh_print_warn "Could not upgrade the ${extension#tools/} extension of the farm"
-    done
-  popd
-}
-
-farm_update_wikis() {
-  pushd "$install_dir"
-    if ! ynh_exec_as_app ./yeswicli ferme:update --help | grep -q -- '--extensions-only'; then
-      ynh_print_warn "This version of the ferme extension cannot update its wikis from the command line, they were left as they are"
-    else
-      ynh_exec_as_app ./yeswicli ferme:update --extensions-only --no-ansi \
-        || ynh_print_warn "Some extensions of the farm wikis could not be upgraded, see the log above"
-      ynh_exec_as_app ./yeswicli ferme:update --nobackup --no-ansi \
-        || ynh_print_warn "Some farm wikis could not be updated, see the log above"
+# Runs the YesWiki binary as the app user, with its program and Caddy's state under the install dir
+yeswiki_exec() {
+  local -a environment=(
+    YESWIKI_PROGRAM_ROOT="$install_dir/program"
+    XDG_DATA_HOME="$install_dir/caddy"
+    XDG_CONFIG_HOME="$install_dir/caddy"
+  )
+  local name
+  for name in YESWIKI_COPY_PASSWORD PHP_INI_SCAN_DIR; do
+    if [ -n "${!name:-}" ]; then
+      environment+=("$name=${!name}")
     fi
-  popd
+  done
+  (
+    cd "$install_dir/wiki"
+    ynh_exec_as_app env "${environment[@]}" "$install_dir/bin/yeswiki" "$@"
+  )
 }
 
-# Folder next to the install dir, on the same disk, where the farm wikis' content waits during an upgrade
-farm_parking_dir() {
-  echo "$(dirname "$install_dir")/.${app}-ferme-parking"
+# Runs a command of the wiki's own console, through the binary
+yeswicli() {
+  yeswiki_exec --instance "$install_dir/wiki" "$@"
+}
+
+# Writes the new program for the wiki and runs its migrations, which exit 0 even when one fails
+yeswiki_migrate() {
+  local output
+  output=$(yeswiki_exec migrate "$install_dir/wiki" 2>&1) || {
+    echo "$output"
+    ynh_die "The YesWiki migrations could not run, see the output above"
+  }
+  echo "$output"
+  if grep -q "AU_ERROR" <<< "$output"; then
+    ynh_die "A YesWiki migration failed (AU_ERROR above). Fix its cause and run the upgrade again: the failed migrations stay pending."
+  fi
+}
+
+# Installs the ferme extension the package ships into the main wiki's own extensions
+ferme_setup() {
+  mkdir --parents "$install_dir/wiki/custom/extensions/ferme"
+  ynh_setup_source --dest_dir="$install_dir/wiki/custom/extensions/ferme" --source_id="ferme" --full_replace
+  chown -R $app:$app "$install_dir/wiki/custom/extensions"
+}
+
+# Writes the Caddyfile the binary uses instead of its own, which refuses the farm wikis in subfolders
+caddyfile_write() {
+  ynh_config_add --template="Caddyfile" --destination="$install_dir/wiki/Caddyfile"
+  chown $app:$app "$install_dir/wiki/Caddyfile"
+  chmod 640 "$install_dir/wiki/Caddyfile"
+}
+
+# Lists the farm wikis, the subfolders of the main wiki that hold a configuration and an index.php
+farm_wikis() {
+  local config
+  for config in "$install_dir"/wiki/*/yeswiki.config.php; do
+    if [ -f "$config" ] && [ -f "$(dirname "$config")/index.php" ]; then
+      dirname "$config"
+    fi
+  done
+}
+
+# Points every farm wiki at the program the main wiki runs, then runs its migrations
+farm_wikis_migrate() {
+  local program wiki output
+  program=$(grep -oP "define\('YESWIKI_PROGRAM_DIR', '\K[^']+" "$install_dir/wiki/index.php")
+  [ -n "$program" ] || ynh_die "Could not read the program the main wiki runs from $install_dir/wiki/index.php"
+  for wiki in $(farm_wikis); do
+    sed --in-place "s#define('YESWIKI_PROGRAM_DIR', '[^']*')#define('YESWIKI_PROGRAM_DIR', '$program')#" "$wiki/index.php"
+    if [ -f "$wiki/yeswicli" ]; then
+      sed --in-place "s#^[^ ]*php [^ ]*/src/commands/console#$install_dir/program/php $program/src/commands/console#" "$wiki/yeswicli"
+    fi
+    if ! output=$(yeswiki_exec migrate "$wiki" 2>&1) || grep -q "AU_ERROR" <<< "$output"; then
+      echo "$output"
+      ynh_print_warn "The farm wiki $(basename "$wiki") could not be migrated, see above"
+    fi
+    rm --force "$wiki/private/.upgrading"
+  done
+}
+
+# Moves the address of every farm wiki along with the main wiki's
+farm_wikis_change_url() {
+  local wiki
+  for wiki in $(farm_wikis); do
+    ynh_replace --match="https://$old_domain${old_path%/}/" --replace="https://$new_domain${new_path%/}/" --file="$wiki/yeswiki.config.php"
+  done
+}
+
+# Creates the folders of the binary, of the program it writes out, of Caddy's state and of the wiki
+layout_create() {
+  mkdir --parents "$install_dir/bin" "$install_dir/program" "$install_dir/caddy" "$install_dir/wiki/private"
+}
+
+# Root owns the binary so the wiki cannot replace it, the app owns what the binary writes
+layout_permissions() {
+  noooOoOOOOoOoooOoOoooPerm root:root "$install_dir" "$install_dir/bin" "$install_dir/bin/yeswiki"
+  chmod 750 "$install_dir"
+  chmod 755 "$install_dir/bin" "$install_dir/bin/yeswiki"
+  setfacl -m g:$app:r-x "$install_dir"
+  chown -R $app:$app "$install_dir/program" "$install_dir/caddy" "$install_dir/wiki" "$data_dir"
+  chmod 750 "$install_dir/wiki/private"
+  if [ -f "$install_dir/wiki/private/.env" ]; then
+    chmod 600 "$install_dir/wiki/private/.env"
+  fi
 }
 
 # Copies what is in $1 and missing from $2 into $2, then deletes $1, which is kept when the copy fails
@@ -137,79 +118,132 @@ merge_into() {
   rm --recursive --force -- "$1"
 }
 
-# Moves the files/, private/ and cache/ folders of every farm wiki to the parking, out of the backups and of ynh_setup_source
-farm_park() {
-  local parking config wiki name entry
-  parking=$(farm_parking_dir)
-  for config in "$install_dir"/*/wakka.config.php; do
-    [ -f "$config" ] || continue
-    wiki=$(dirname -- "$config")
-    name=$(basename -- "$wiki")
-    for entry in files private cache; do
-      if [ ! -d "$wiki/$entry" ] || [ -L "$wiki/$entry" ]; then
-        continue
-      fi
-      mkdir --parents "$parking/$name"
-      if [ -e "$parking/$name/$entry" ]; then
-        merge_into "$wiki/$entry" "$parking/$name/$entry" || true
-      else
-        mv -- "$wiki/$entry" "$parking/$name/$entry"
-      fi
-    done
-  done
-}
-
-# Puts the parked folders back into their farm wikis
-farm_unpark() {
-  local parking parked name entry target
-  parking=$(farm_parking_dir)
-  [ -d "$parking" ] || return 0
-  for parked in "$parking"/*/; do
-    [ -d "$parked" ] || continue
-    name=$(basename -- "$parked")
-    if [ ! -f "$install_dir/$name/wakka.config.php" ]; then
-      ynh_print_warn "The farm wiki $name is gone, its files stay in $parking/$name"
-      continue
-    fi
-    for entry in files private cache; do
-      [ -d "$parked/$entry" ] || continue
-      target="$install_dir/$name/$entry"
-      if [ -d "$target" ] && [ ! -L "$target" ] && ! merge_into "$target" "$parked/$entry"; then
-        continue
-      fi
-      mv --no-target-directory -- "$parked/$entry" "$target"
-    done
-    rmdir -- "$parked" 2>/dev/null || true
-  done
-  rmdir -- "$parking" 2>/dev/null || true
-}
-
-# Keeps files/ of the master wiki in the data dir behind a symlink, and private/ in the install dir where the ferme renames into it
-data_dir_link() {
-  if [ -L "$install_dir/private" ]; then
-    rm "$install_dir/private"
-    if [ -d "$data_dir/private" ]; then
-      mv --no-target-directory "$data_dir/private" "$install_dir/private"
-    else
-      mkdir "$install_dir/private"
-    fi
-    chown $app:www-data "$install_dir/private"
-  fi
-  if [ -d "$install_dir/files" ] && [ ! -L "$install_dir/files" ]; then
+# Keeps the wiki's files/ in the data dir behind a symlink
+files_link() {
+  local files="$install_dir/wiki/files"
+  if [ -d "$files" ] && [ ! -L "$files" ]; then
     if [ -z "$(ls -A "$data_dir/files" 2>/dev/null)" ]; then
       rmdir "$data_dir/files" 2>/dev/null || true
-      mv --no-target-directory "$install_dir/files" "$data_dir/files"
+      mv --no-target-directory "$files" "$data_dir/files"
     else
-      merge_into "$install_dir/files" "$data_dir/files" || ynh_die --message="$install_dir/files could not be moved to $data_dir/files"
+      merge_into "$files" "$data_dir/files" || ynh_die "$files could not be moved to $data_dir/files"
     fi
-    chown -R $app:www-data "$data_dir/files"
   fi
   mkdir --parents "$data_dir/files"
-  chown $app:www-data "$data_dir/files"
-  ln --symbolic --force --no-dereference "$data_dir/files" "$install_dir/files"
+  ln --symbolic --force --no-dereference "$data_dir/files" "$files"
 }
 
-# Puts up the page nginx serves instead of the wikis while they are being backed up or upgraded
+# Writes the settings YunoHost owns into the wiki's private/.env, which wins over yeswiki.config.php, and keeps every other line
+env_write() {
+  local file="$install_dir/wiki/private/.env"
+  local key
+  local -A values=(
+    [DB_DRIVER]="pgsql"
+    [DB_HOST]="127.0.0.1"
+    [DB_PORT]="5432"
+    [DB_DATABASE]="$db_name"
+    [DB_USER]="$db_user"
+    [DB_PASSWORD]="$db_pwd"
+    [BASE_URL]="https://$domain${path%/}/?"
+    [TRUSTED_PROXIES]="127.0.0.1,::1"
+    [YESWIKI_QUEUE_CONSUMER]="worker"
+    [CONTACT_MAIL_FUNC]="smtp"
+    [CONTACT_SMTP_HOST]="127.0.0.1"
+    [CONTACT_SMTP_PORT]="587"
+    [CONTACT_SMTP_USER]="$app"
+    [CONTACT_SMTP_PASS]="$mail_pwd"
+    [CONTACT_SMTP_SECURE]="tls"
+    [CONTACT_SMTP_VERIFY_PEER]="false"
+    [CONTACT_FROM]="$app@$domain"
+  )
+  mkdir --parents "$(dirname "$file")"
+  touch "$file"
+  for key in "${!values[@]}"; do
+    sed --in-place "/^$key=/d" "$file"
+  done
+  for key in $(printf '%s\n' "${!values[@]}" | sort); do
+    printf '%s=%s\n' "$key" "${values[$key]}" >> "$file"
+  done
+  chown $app:$app "$file"
+  chmod 600 "$file"
+}
+
+# Whether the install dir still holds a YesWiki 4.x (Doryphore) wiki served by PHP-FPM
+is_doryphore() {
+  [ ! -d "$install_dir/wiki" ] && { [ -f "$install_dir/wakka.config.php" ] || [ -f "$install_dir/wakka.php" ]; }
+}
+
+# Where the Doryphore program waits during the move, deleted once the wiki is on PostgreSQL
+doryphore_dir() {
+  echo "${install_dir%/}.doryphore"
+}
+
+# Whether the Doryphore wiki is the master of a farm, which this package does not serve
+doryphore_is_farm() {
+  [ -d "$install_dir/tools/ferme" ] && compgen -G "$install_dir/*/wakka.config.php" >/dev/null
+}
+
+# Moves a Doryphore wiki's own content into wiki/, where Ectoplasme sets its custom code aside on first run
+doryphore_move() {
+  local old entry
+  old=$(doryphore_dir)
+  if [ -e "$old" ]; then
+    ynh_die "$old already exists, from an earlier attempt: look at it, move it away and retry"
+  fi
+  mv --no-target-directory "$install_dir" "$old"
+  mkdir --parents "$install_dir/wiki"
+  for entry in custom tools themes private; do
+    if [ -e "$old/$entry" ]; then
+      mv -- "$old/$entry" "$install_dir/wiki/$entry"
+    fi
+  done
+  if [ -d "$old/files" ] && [ ! -L "$old/files" ]; then
+    mv -- "$old/files" "$install_dir/wiki/files"
+  fi
+  mv -- "$old/wakka.config.php" "$install_dir/wiki/yeswiki.config.php"
+}
+
+# Points the binary's PHP at Debian's MariaDB socket, which the 4.x configuration reaches as localhost
+doryphore_mysql_socket() {
+  local ini_dir
+  ini_dir=$(mktemp --directory)
+  echo "pdo_mysql.default_socket=/run/mysqld/mysqld.sock" > "$ini_dir/mysql-socket.ini"
+  chmod 755 "$ini_dir"
+  chmod 644 "$ini_dir/mysql-socket.ini"
+  export PHP_INI_SCAN_DIR=":$ini_dir"
+}
+
+# Gets rid of what PHP-FPM, the yunohost and importer extensions and the farm needed under 4.x
+doryphore_cleanup() {
+  ynh_safe_rm "$(doryphore_dir)"
+  if [ -n "${php_version:-}" ]; then
+    ynh_safe_rm "/etc/php/$php_version/fpm/pool.d/$app.conf"
+    if systemctl list-unit-files "php${php_version}-fpm.service" >/dev/null 2>&1; then
+      systemctl reload "php${php_version}-fpm" || true
+    fi
+    ynh_app_setting_delete --key=php_version
+    ynh_app_setting_delete --key=php_upload_max_filesize
+  fi
+  ynh_safe_rm "/etc/sudoers.d/$app"
+  ynh_safe_rm "/etc/yunohost/hooks.d/post_app_install/${app}_sync_app_importer.sh"
+  ynh_safe_rm "/etc/yunohost/hooks.d/post_app_remove/${app}_sync_app_importer.sh"
+  ynh_safe_rm "/etc/yunohost/hooks.d/post_user_create/${app}_sync_user_importer.sh"
+  ynh_safe_rm "/etc/yunohost/hooks.d/post_user_delete/${app}_sync_user_importer.sh"
+  ynh_app_setting_delete --key=with_app_importer
+  ynh_app_setting_delete --key=protect_against_basic_auth_spoofing
+}
+
+# Drops the MariaDB database and account the 4.x wiki used, once its rows are in PostgreSQL
+doryphore_drop_mysql() {
+  if ynh_mysql_database_exists "$db_name"; then
+    ynh_mysql_drop_db "$db_name"
+  fi
+  if ynh_mysql_user_exists "$db_user"; then
+    ynh_mysql_drop_user "$db_user"
+  fi
+}
+
+# Puts up the page nginx serves instead of the wiki while it is being upgraded
 maintenance_on() {
   cp "$(dirname "${BASH_SOURCE[0]}")/../conf/maintenance.html" "/var/www/.$app-maintenance.html"
   chmod 644 "/var/www/.$app-maintenance.html"
@@ -218,59 +252,4 @@ maintenance_on() {
 # Takes the maintenance page down
 maintenance_off() {
   rm --force "/var/www/.$app-maintenance.html"
-}
-
-# Renames the app's cron jobs with a dot, which cron skips, so they leave the wikis alone during an upgrade
-cron_pause() {
-  local job
-  for job in "/etc/cron.d/$app" "/etc/cron.d/$app"-*; do
-    [ -f "$job" ] || continue
-    [[ "$(basename "$job")" == *.* ]] && continue
-    mv "$job" "$job.ynh-paused"
-  done
-  local waited=0
-  while pgrep -u "$app" -f "includes/commands/console" >/dev/null && [ $waited -lt 300 ]; do
-    sleep 5
-    waited=$((waited + 5))
-  done
-  if pgrep -u "$app" -f "includes/commands/console" >/dev/null; then
-    ynh_print_warn "A cron job of $app is still running after 5 minutes, carrying on anyway"
-  fi
-}
-
-# Gives the app's cron jobs their names back
-cron_resume() {
-  local job
-  for job in "/etc/cron.d/$app.ynh-paused" "/etc/cron.d/$app"-*.ynh-paused; do
-    [ -f "$job" ] || continue
-    mv "$job" "${job%.ynh-paused}"
-  done
-}
-
-# Without the YunoHost SSO plugin nothing reads the SSO header, and a herse needs the visitor's own Basic auth to reach PHP.
-sso_headers_config() {
-  local sso_enabled
-  sso_enabled=$("php$php_version" -r '$wakkaConfig = []; include $argv[1]; echo empty($wakkaConfig["enable_yunohost_sso"]) ? 0 : 1;' "$install_dir/wakka.config.php")
-  if [ "$sso_enabled" = "1" ]; then
-    ynh_app_setting_delete --key=protect_against_basic_auth_spoofing
-    ynh_permission_url --permission=main --auth_header=true
-  else
-    ynh_app_setting_set --key=protect_against_basic_auth_spoofing --value=false
-    ynh_permission_url --permission=main --auth_header=false
-  fi
-}
-
-# The SSO cookie only covers the domain it was set on and its subdomains, so the portal must be the wiki's own domain or one of its parents.
-sso_domain_config() {
-  local wiki_domain="$1"
-  local config="$install_dir/wakka.config.php"
-  local current
-  if ! grep -q "'yunohost_sso_domain'" "$config"; then
-    ynh_replace --match="'wakka_version'" --replace="'yunohost_sso_domain' => '$wiki_domain',\n  'wakka_version'" --file="$config"
-    return 0
-  fi
-  current=$(grep -oP "'yunohost_sso_domain' => '\K[^']*" "$config" || true)
-  if [ "$wiki_domain" != "$current" ] && [[ "$wiki_domain" != *".$current" || -z "$current" ]]; then
-    ynh_replace --match="'yunohost_sso_domain' => '[^']*'" --replace="'yunohost_sso_domain' => '$wiki_domain'" --file="$config"
-  fi
 }
