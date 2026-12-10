@@ -5,7 +5,7 @@ name = "YesWiki"
 description.en = "Wiki that is quick and easy to use"
 description.fr = "Wiki facile et rapide à prendre en main"
 
-version = "4.7.2~ynh7"
+version = "4.8.0~ynh1"
 
 maintainers = ["alexAubin","eric_G", "Florian Schmitt", "Nils Van Zuijlen", "Plumf", "12b"]
 
@@ -127,8 +127,8 @@ ram.runtime = "50M"
 
 [resources]
   [resources.sources.main]
-  url = "https://github.com/YesWiki/yeswiki/releases/download/v4.7.2/yeswiki-v4.7.2.zip"
-  sha256 = "348b7315d9339c5726f0f33dac7753acbf5db0e1b76a1723c55ab3fcfee46b1d"
+  url = "https://github.com/YesWiki/yeswiki/releases/download/v4.8.0/yeswiki-v4.8.0.zip"
+  sha256 = "d7501d24726edc50eb1ec5a063905977a8d94aa533aefff271c71fc72e4548da"
   autoupdate.strategy = "latest_github_release"
   autoupdate.asset = "yeswiki-v\\d+\\.\\d+\\.\\d+\\.zip"
 
@@ -147,8 +147,8 @@ ram.runtime = "50M"
   autoupdate.asset = "yeswiki-extension-importer-v\\d+\\.\\d+\\.\\d+\\.zip"
 
   [resources.sources.ferme]
-  url = "https://github.com/YesWiki/yeswiki-extension-ferme/releases/download/v4.2.13/yeswiki-extension-ferme-v4.2.13.zip"
-  sha256 = "dd62488223b03fb0390a0ea719abd1f0990f90f4f2a10bec60bdab384e57ebe3"
+  url = "https://github.com/YesWiki/yeswiki-extension-ferme/releases/download/v4.3.1/yeswiki-extension-ferme-v4.3.1.zip"
+  sha256 = "db1305c1a05f75f8c85ec136b29813f390dcf105460c8da1af20b7a48136a045"
   autoupdate.upstream = "https://github.com/YesWiki/yeswiki-extension-ferme"
   autoupdate.strategy = "latest_github_release"
   autoupdate.asset = "yeswiki-extension-ferme-v\\d+\\.\\d+\\.\\d+\\.zip"
