@@ -5,7 +5,7 @@ name = "YesWiki"
 description.en = "Wiki that is quick and easy to use"
 description.fr = "Wiki facile et rapide à prendre en main"
 
-version = "5.0.0-beta3~ynh7"
+version = "5.0.0-beta3~ynh8"
 
 maintainers = ["alexAubin","eric_G", "Florian Schmitt", "Nils Van Zuijlen", "Plumf", "12b"]
 
@@ -99,8 +99,8 @@ ram.runtime = "100M"
 
 [resources]
   [resources.sources.main]
-  url = "https://repository.yeswiki.net/ectoplasme-dev/yeswiki-ectoplasme-dev-2026-12-19-2.zip"
-  sha256 = "5c55a34e5c1879065745d9017a999e2eda3f71eaf84e6b0249f7312389011ac8"
+  url = "https://repository.yeswiki.net/ectoplasme-dev/yeswiki-ectoplasme-dev-2026-12-19-3.zip"
+  sha256 = "3df743ccf56457bed962095acf2504ac04bd80e18fb7356bb991e64430c83a40"
 
   [resources.sources.ferme]
   url = "https://repository.yeswiki.net/ectoplasme-dev/extension-ferme-2026-12-18-2.zip"
