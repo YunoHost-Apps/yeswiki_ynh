@@ -5,7 +5,7 @@ name = "YesWiki"
 description.en = "Wiki that is quick and easy to use"
 description.fr = "Wiki facile et rapide à prendre en main"
 
-version = "4.8.1~ynh2"
+version = "4.8.2~ynh1"
 
 maintainers = ["alexAubin","eric_G", "Florian Schmitt", "Nils Van Zuijlen", "Plumf", "12b"]
 
@@ -127,8 +127,8 @@ ram.runtime = "50M"
 
 [resources]
   [resources.sources.main]
-  url = "https://github.com/YesWiki/yeswiki/releases/download/v4.8.1/yeswiki-v4.8.1.zip"
-  sha256 = "edaa1d5dd4e2656fc6dc3a3ea52203c968b31b23dfc019810e3aaa622c1a4f2d"
+  url = "https://github.com/YesWiki/yeswiki/releases/download/v4.8.2/yeswiki-v4.8.2.zip"
+  sha256 = "7e398f16136b6c69f3d83296af8363675758b53ebb093ad58302733583955f22"
   autoupdate.strategy = "latest_github_release"
   autoupdate.asset = "yeswiki-v\\d+\\.\\d+\\.\\d+\\.zip"
 
