@@ -6,7 +6,6 @@ source /usr/share/yunohost/helpers
 shopt -s expand_aliases
 prefix="ynh_"
 alias noooOoOOOOoOoooOoOoooUser="${prefix}system_user_create"
-alias noooOoOOOOoOoooOoOoooPerm="chown"
 
 ynh_script_progression "Validating installation parameters..."
 
@@ -33,14 +32,7 @@ ynh_config_add_nginx
 
 ynh_script_progression "Configuring system user..."
 
-if [ $with_sftp -eq 1 ]
-then
-    groups="sftp.app"
-else
-    groups=""
-fi
-
-noooOoOOOOoOoooOoOoooUser --username=$app --home_dir="$install_dir" --groups="$groups"
+noooOoOOOOoOoooOoOoooUser --username=$app --home_dir="$install_dir" --groups="$(app_login_groups)"
 
 if [ $with_sftp -eq 1 ]
 then
@@ -85,14 +77,9 @@ if [ "${wikimodel}" = "CLIC" ]; then
   mv -f $install_dir/setup/sql/default-content.sql.original $install_dir/setup/sql/default-content.sql
 fi
 
-# The web installer can return HTTP 200 even when database initialization fails.
 [ -s "$install_dir/wakka.config.php" ] || ynh_die --message="YesWiki initialization failed: wakka.config.php was not created. See the web installer output above."
 
 chown -R $app:www-data "$install_dir"
-noooOoOOOOoOoooOoOoooPerm root:root "$install_dir"
-setfacl -m g:$app:r-x "$install_dir"
-setfacl -m g:www-data:r-x "$install_dir"
-chmod 750 "$install_dir"
 
 ynh_script_progression "Configure importer plugin"
 
@@ -178,5 +165,7 @@ chown -R $app:www-data "$install_dir" "$data_dir"
 pushd $install_dir
   ynh_exec_as_app ./yeswicli migrate
 popd
+
+install_dir_owner
 
 ynh_script_progression "Installation of $app completed"

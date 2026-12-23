@@ -36,7 +36,7 @@ ferme_instances=$(
   cd $install_dir
   for p in $(ls -- */wakka.config.php 2>/dev/null); do dirname -- "$p"; done
 )
-ynh_setup_source --dest_dir="$install_dir" --full_replace --keep=".env wakka.config.php custom private themes $noncore_extensions $ferme_instances"
+ynh_setup_source --dest_dir="$install_dir" --full_replace --keep=".env .ssh wakka.config.php custom private themes $noncore_extensions $ferme_instances"
 
 data_dir_link
 
@@ -54,6 +54,10 @@ if [ -z "${with_sftp:-}" ]; then
   ynh_app_setting_set --app=$app --key=password --value=""
 fi
 
+ynh_app_setting_set_default --key=with_ssh --value=0
+
+ynh_system_user_add_group --username=$app --groups="$(app_login_groups)"
+
 if [ -z "${with_app_importer:-}" ]; then
   if grep -qE "'yunohost-(cli|apps)'" "$install_dir/wakka.config.php"; then
     with_app_importer=1
@@ -68,11 +72,6 @@ ynh_script_progression "Installing Composer dependencies..."
 ynh_composer_exec install --no-dev
 
 chown -R $app:www-data "$install_dir"
-shopt -s expand_aliases
-noooOoOOOOoOoooOoOoooPerm root:root "$install_dir"
-setfacl -m g:$app:r-x "$install_dir"
-setfacl -m g:www-data:r-x "$install_dir"
-chmod 750 "$install_dir"
 
 ynh_script_progression "Upgrading YunoHost plugin..."
 
@@ -147,6 +146,8 @@ if farm_has_wikis; then
   ynh_script_progression "Updating the farm wikis..."
   farm_update_wikis
 fi
+
+install_dir_owner
 
 cron_resume
 

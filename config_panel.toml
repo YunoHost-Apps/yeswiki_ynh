@@ -23,6 +23,18 @@ name.fr = "Configuration de YesWiki"
         help.en = "If a password already exist, leave blank and it will not be replaced."
         help.fr = "Si un mot de passe existe déjà, laissez vide et il ne sera pas remplacé."
 
+    [main.ssh]
+    name.en = "SSH access"
+    name.fr = "Accès SSH"
+
+        [main.ssh.with_ssh]
+        ask.en = "Allow SSH access with keys?"
+        ask.fr = "Autoriser l'accès SSH par clés ?"
+        type = "boolean"
+        default = false
+        help.en = "Gives the system user of the app a shell on the server. Its public keys go in the .ssh/authorized_keys file of the wiki folder, which upgrades keep. SSH users are not locked in the wiki folder."
+        help.fr = "Donne à l'utilisateur système de l'application un accès en ligne de commande au serveur. Ses clés publiques vont dans le fichier .ssh/authorized_keys du dossier du wiki, conservé lors des mises à jour. Les utilisateurs SSH ne sont pas enfermés dans le dossier du wiki."
+
     [main.importer]
     name.en = "YunoHost apps importer"
     name.fr = "Importateur d'applications YunoHost"
