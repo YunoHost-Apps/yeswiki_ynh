@@ -1,9 +1,5 @@
 #!/bin/bash
 
-#=================================================
-# IMPORT GENERIC HELPERS
-#=================================================
-
 source _common.sh
 source /usr/share/yunohost/helpers
 
@@ -33,7 +29,20 @@ ynh_app_config_apply() {
     then
         ynh_system_user_del_group --username=$app --groups="sftp.app"
     fi
-    
+
+    if [ "${changed[with_ssh]}" == "true" ] && [ $with_ssh -eq 1 ]
+    then
+        ynh_system_user_add_group --username=$app --groups="ssh.app"
+    elif [ "${changed[with_ssh]}" == "true" ] && [ $with_ssh -eq 0 ]
+    then
+        ynh_system_user_del_group --username=$app --groups="ssh.app"
+    fi
+
+    if [ "${changed[with_sftp]}" == "true" ] || [ "${changed[with_ssh]}" == "true" ]
+    then
+        install_dir_owner
+    fi
+
     if [ "${changed[password]}" == "true" ] && [ ! "$password" == "" ]
     then
         chpasswd <<< "${app}:${password}"

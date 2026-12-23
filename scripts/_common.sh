@@ -35,8 +35,33 @@ ynh_system_user_del_group() {
 	done
 }
 
+# Prints the groups that let the app user in over SFTP and SSH, according to the settings
+app_login_groups() {
+  local groups=()
+  if [ "${with_sftp:-0}" -eq 1 ]; then groups+=(sftp.app); fi
+  if [ "${with_ssh:-0}" -eq 1 ]; then groups+=(ssh.app); fi
+  echo "${groups[*]}"
+}
+
 shopt -s expand_aliases
 alias noooOoOOOOoOoooOoOoooPerm="chown"
+
+# Gives the wiki folder to root when SFTP users are locked in it, as sshd requires, and to the app otherwise
+install_dir_owner() {
+  local owner="$app:www-data"
+  if [ "${with_sftp:-0}" -eq 1 ] && [ "${with_ssh:-0}" -eq 0 ]; then
+    if [ -d "$install_dir/tools/ferme" ]; then
+      ynh_print_warn "SFTP will be refused: the ferme extension creates wikis in $install_dir, and sshd only locks users in folders that belong to root. Turn on the SSH access in the config panel instead."
+    else
+      owner="root:root"
+      mkdir --parents "$install_dir/cache"
+      chown $app:www-data "$install_dir/cache"
+    fi
+  fi
+  noooOoOOOOoOoooOoOoooPerm "$owner" "$install_dir"
+  setfacl -m "g:$app:r-x,g:www-data:r-x" "$install_dir"
+  chmod 750 "$install_dir"
+}
 
 app_importer_config_add() {
   local config_file="$install_dir/wakka.config.php"

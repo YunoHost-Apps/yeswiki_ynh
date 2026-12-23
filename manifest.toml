@@ -125,6 +125,14 @@ ram.runtime = "50M"
   help.en = "This corresponds to the password for SFTP access"
   help.fr = "Corresponds au mot de passe pour l'accès SFTP"
 
+  [install.with_ssh]
+  ask.en = "Do you need SSH access with keys?"
+  ask.fr = "Avez-vous besoin d'un accès SSH par clés ?"
+  type = "boolean"
+  default = false
+  help.en = "Add the public keys to the .ssh/authorized_keys file of the wiki folder after the installation"
+  help.fr = "Ajoutez les clés publiques dans le fichier .ssh/authorized_keys du dossier du wiki après l'installation"
+
 [resources]
   [resources.sources.main]
   url = "https://github.com/YesWiki/yeswiki/releases/download/v4.8.2/yeswiki-v4.8.2.zip"

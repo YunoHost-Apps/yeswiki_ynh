@@ -4,6 +4,14 @@ SSO authentication is supported by default. It is possible to choose the standal
 
 If you upgraded from YesWiki version < 4.4.4 and want to use the SSO authentication, you must add `'enable_yunohost_sso' => true,` in the `wakka.config.php` file.
 
+#### SFTP access
+
+SFTP users are locked in `__INSTALL_DIR__`, which must belong to root for that, so nothing can be created directly in it. The ferme extension needs to create wikis there: on a farm, SFTP alone is refused, use the SSH access, which also allows SFTP, with a key. If you add the ferme extension to a wiki with SFTP access, turn on the SSH access as well, otherwise the farm cannot create wikis.
+
+#### SSH access
+
+Turn on "SSH access" in the config panel, then put the public keys in `__INSTALL_DIR__/.ssh/authorized_keys`, owned by `__APP__`, with mode 600 for the file and 700 for `.ssh`. Upgrades keep both the keys and the access. Adding `__APP__` to the `ssh.app` group by hand is not enough: YunoHost takes it out at each upgrade.
+
 #### Where the files are
 
 The `files` folder of the wiki is in `__DATA_DIR__`, and `__INSTALL_DIR__/files` is a symlink to it. `private` stays in `__INSTALL_DIR__`, because the ferme extension moves folders into it. YunoHost leaves the data dir out of the safety backup it makes before an upgrade, and keeps it in regular backups. SFTP users are locked in `__INSTALL_DIR__`, so they cannot follow this link.
