@@ -4,6 +4,7 @@ source _common.sh
 source /usr/share/yunohost/helpers
 
 ynh_app_setting_set_default --key=php_upload_max_filesize --value=512M
+ynh_app_setting_set --key=protect_against_basic_auth_spoofing --value=false
 
 if is_doryphore && doryphore_is_farm; then
   ynh_die "This wiki is the master of a YesWiki 4.x farm, which this package cannot move to Ectoplasme: stay on the 4.x package."

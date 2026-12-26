@@ -193,7 +193,6 @@ doryphore_cleanup() {
   ynh_safe_rm "/etc/yunohost/hooks.d/post_user_create/${app}_sync_user_importer.sh"
   ynh_safe_rm "/etc/yunohost/hooks.d/post_user_delete/${app}_sync_user_importer.sh"
   ynh_app_setting_delete --key=with_app_importer
-  ynh_app_setting_delete --key=protect_against_basic_auth_spoofing
 }
 
 # Drops the MariaDB database and account the 4.x wiki used, once its rows are in PostgreSQL

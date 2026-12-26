@@ -14,6 +14,7 @@ ynh_script_progression "Validating installation parameters..."
 
 ynh_app_setting_set --key=password --value="$password"
 ynh_app_setting_set --key=php_upload_max_filesize --value=512M
+ynh_app_setting_set --key=protect_against_basic_auth_spoofing --value=false
 
 ynh_script_progression "Configuring system user..."
 
